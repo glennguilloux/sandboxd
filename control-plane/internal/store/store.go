@@ -64,6 +64,13 @@ type Sandbox struct {
 	// (migrations/0013_apps.sql). NULL for sandboxes created outside the
 	// app model (the existing sandbox API).
 	AppID sql.NullString
+
+	// Template is the effective seed template name recorded at create
+	// time (migrations/0022_sandbox_template.sql). An explicit template
+	// name is stored verbatim; the no-template create path stores
+	// runtimed's built-in default "react-standard". Echoed by the /v1
+	// API so responses reflect the real seed instead of a hardcoded value.
+	Template string
 }
 
 // WorkspaceOwner is the durable sandbox_id -> upstream-identity
@@ -151,8 +158,8 @@ func (s *Store) Get(ctx context.Context, id string) (*Sandbox, error) {
 		       last_active_at, stopped_at, keepalive_until,
 		       container_ip,
 		       external_user_id, external_project_id, external_workspace_id, visibility,
-		       idle_policy, app_id, web_port
-		  FROM sandbox WHERE id = ?`, id)
+		       idle_policy, app_id, web_port, template
+		       FROM sandbox WHERE id = ?`, id)
 	sb, err := scanSandbox(row)
 	if err != nil {
 		return nil, err
@@ -173,8 +180,8 @@ func (s *Store) List(ctx context.Context) ([]*Sandbox, error) {
 		       last_active_at, stopped_at, keepalive_until,
 		       container_ip,
 		       external_user_id, external_project_id, external_workspace_id, visibility,
-		       idle_policy, app_id, web_port
-		  FROM sandbox ORDER BY created_at DESC`)
+		       idle_policy, app_id, web_port, template
+		       FROM sandbox ORDER BY created_at DESC`)
 	if err != nil {
 		return nil, err
 	}
@@ -209,7 +216,7 @@ func (s *Store) ListByStatuses(ctx context.Context, statuses ...string) ([]*Sand
 	             last_active_at, stopped_at, keepalive_until,
 	             container_ip,
 	             external_user_id, external_project_id, external_workspace_id, visibility,
-	             idle_policy, app_id, web_port
+	             idle_policy, app_id, web_port, template
 	        FROM sandbox WHERE status IN (?`
 	args := make([]any, 0, len(statuses))
 	args = append(args, statuses[0])
@@ -254,9 +261,9 @@ func (s *Store) ListIdleCandidates(ctx context.Context, cutoff time.Time) ([]*Sa
 		       last_active_at, stopped_at, keepalive_until,
 		       container_ip,
 		       external_user_id, external_project_id, external_workspace_id, visibility,
-		       idle_policy, app_id, web_port
-		  FROM sandbox
-		 WHERE status='running' AND last_active_at < ? AND idle_policy != 'always_on'
+		       idle_policy, app_id, web_port, template
+		       FROM sandbox
+		       WHERE status='running' AND last_active_at < ? AND idle_policy != 'always_on'
 		 ORDER BY last_active_at ASC`, cutoff.Unix())
 	if err != nil {
 		return nil, err
@@ -309,6 +316,7 @@ func scanSandbox(s scanner) (*Sandbox, error) {
 		&sb.IdlePolicy,
 		&sb.AppID,
 		&sb.WebPort,
+		&sb.Template,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
@@ -335,7 +343,7 @@ const sandboxSelectCols = `id, status, image, workspace_img, workspace_mnt,
 	       last_active_at, stopped_at, keepalive_until,
 	       container_ip,
 	       external_user_id, external_project_id, external_workspace_id, visibility,
-	       idle_policy, app_id, web_port`
+	       idle_policy, app_id, web_port, template`
 
 // ListFiltered returns sandbox rows filtered by external_user_id and/
 // or external_project_id. An empty string for either filter means "do

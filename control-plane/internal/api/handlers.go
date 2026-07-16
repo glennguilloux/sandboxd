@@ -537,6 +537,9 @@ func (s *Server) handleCreate(w http.ResponseWriter, r *http.Request) {
 		ExternalProjectID:   nullStr(req.External.ProjectID),
 		ExternalWorkspaceID: nullStr(req.External.WorkspaceID),
 		AppID:               nullStr(req.AppID),
+		// Effective seed template: explicit name wins; otherwise runtimed's
+		// built-in default (react-standard) is what gets seeded.
+		Template: effectiveTemplate(templateName),
 	}
 	if err := s.Store.Create(r.Context(), sb); err != nil {
 		if errors.Is(err, store.ErrConflict) {

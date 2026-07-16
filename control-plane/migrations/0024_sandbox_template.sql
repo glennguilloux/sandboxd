@@ -1,0 +1,11 @@
+-- 0024 — persist the seeded template name per sandbox (D2 fix).
+--
+-- The /v1 API previously hard-coded every response's `template` to
+-- react-standard because the resolved seed name was never stored. This
+-- column records the effective template (explicit name, or runtimed's
+-- built-in default react-standard for the no-template create path) so
+-- the API can echo the real value.
+--
+-- Backfill: existing rows have no recorded template and default to
+-- react-standard, which matches the historically-seeded value.
+ALTER TABLE sandbox ADD COLUMN template TEXT NOT NULL DEFAULT 'react-standard';

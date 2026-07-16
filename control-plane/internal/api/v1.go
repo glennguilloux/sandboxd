@@ -23,8 +23,22 @@ import (
 	"github.com/tastyeffectco/sandboxd/control-plane/internal/store"
 )
 
-// defaultTemplate is the one fixed snapshot variant in v1.
-const defaultTemplate = "react-standard"
+// defaultRuntimeTemplate is runtimed's built-in seed when no template is
+// requested on create (mirrors control-plane/cmd/runtimed/main.go). Stored as
+// the effective template when none is requested, so the /v1 API can echo the
+// real seed instead of a hardcoded value.
+const defaultRuntimeTemplate = "react-standard"
+
+// effectiveTemplate returns the template name to record for a sandbox: an
+// explicit requested name, or runtimed's built-in default when none was
+// requested (the empty-provision create path still seeds react-standard in
+// runtimed).
+func effectiveTemplate(name string) string {
+	if name == "" {
+		return defaultRuntimeTemplate
+	}
+	return name
+}
 
 // --- v1 response shapes ---------------------------------------------
 
@@ -148,7 +162,7 @@ func (s *Server) v1SandboxFromRow(r *http.Request, sb *store.Sandbox) v1Sandbox 
 	out := v1Sandbox{
 		ID:        sb.ID,
 		Status:    sb.Status,
-		Template:  defaultTemplate,
+		Template:  sb.Template,
 		CreatedAt: sb.CreatedAt.UTC().Format(time.RFC3339),
 		UpdatedAt: sb.UpdatedAt.UTC().Format(time.RFC3339),
 	}
