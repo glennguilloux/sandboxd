@@ -94,3 +94,41 @@ func TestZenUpstream(t *testing.T) {
 		t.Error("default should be zen")
 	}
 }
+
+// Provider-prefixed models (e.g. "openrouter/glm-5.2") route through that provider's
+// upstream so the synced BYOK key is actually used.
+func TestWriteOpencodeProxyConfigOpenRouter(t *testing.T) {
+	t.Setenv("RUNTIMED_ANTHROPIC_PROXY", "http://127.0.0.1:9100")
+
+	path, model, err := writeOpencodeProxyConfig("openrouter/glm-5.2")
+	if err != nil {
+		t.Fatalf("err: %v", err)
+	}
+	defer os.Remove(path)
+	if model != "proxy/glm-5.2" {
+		t.Errorf("model = %q; want proxy/glm-5.2", model)
+	}
+
+	var cfg struct {
+		Provider map[string]struct {
+			Options struct {
+				BaseURL string `json:"baseURL"`
+			} `json:"options"`
+			Models map[string]any `json:"models"`
+		} `json:"provider"`
+	}
+	b, _ := os.ReadFile(path)
+	if err := json.Unmarshal(b, &cfg); err != nil {
+		t.Fatalf("config not valid json: %v", err)
+	}
+	p, ok := cfg.Provider["proxy"]
+	if !ok {
+		t.Fatal("missing custom 'proxy' provider")
+	}
+	if !strings.HasSuffix(p.Options.BaseURL, "/opencode/openrouter") {
+		t.Errorf("baseURL = %q; want the proxy's opencode/openrouter endpoint", p.Options.BaseURL)
+	}
+	if _, ok := p.Models["glm-5.2"]; !ok {
+		t.Errorf("requested model not registered on the provider: %+v", p.Models)
+	}
+}

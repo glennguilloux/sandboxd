@@ -250,9 +250,13 @@ func ipBaseURL(raw string) (string, error) {
 // writeOpencodeProxyConfig writes an OPENCODE_CONFIG that routes opencode through
 // the credential-injecting proxy, and returns (config path, model id to pass to
 // --model). It defines ONE custom openai-compatible provider ("proxy") pointing
-// at the proxy's `opencode/<zen-path>` endpoint with a DUMMY key; the proxy holds
+// at the proxy's `opencode/<upstream>` endpoint with a DUMMY key; the proxy holds
 // the real credential and injects it on the wire, so nothing secret lands in the
 // sandbox. The requested model is exposed as `proxy/<id>`.
+//
+// Provider-prefixed models (e.g. "openrouter/<slug>") route through that provider's
+// upstream so the synced BYOK key is actually used. Bare models fall back to the
+// Zen gateway as before.
 //
 // Returns ("","",nil) when no proxy is configured — the caller then falls back to
 // opencode's own auth/model handling.
@@ -265,10 +269,19 @@ func writeOpencodeProxyConfig(model string) (string, string, error) {
 	if err != nil {
 		return "", "", err
 	}
-	// Bare model id — strip any "provider/" prefix the caller passed.
-	id := model
-	if i := strings.LastIndex(id, "/"); i >= 0 {
-		id = id[i+1:]
+	// Provider-prefixed models route through that provider's upstream so the
+	// synced BYOK key is actually used. Bare models fall back to Zen gateway.
+	var upstream, id string
+	switch {
+	case strings.HasPrefix(model, "openrouter/"):
+		upstream = "openrouter"
+		id = strings.TrimPrefix(model, "openrouter/")
+	default:
+		id = model
+		if i := strings.LastIndex(id, "/"); i >= 0 {
+			id = id[i+1:]
+		}
+		upstream = zenUpstream()
 	}
 	if id == "" {
 		id = defaultProxyModel
@@ -279,23 +292,23 @@ func writeOpencodeProxyConfig(model string) (string, string, error) {
 				"npm":  "@ai-sdk/openai-compatible",
 				"name": "proxy",
 				"options": map[string]any{
-					"baseURL": base + "/opencode/" + zenUpstream(),
+					"baseURL": base + "/opencode/" + upstream,
 					"apiKey":  dummyKey,
 				},
 				"models": map[string]any{id: map[string]any{"name": id}},
 			},
 		},
 	}
-	f, err := os.CreateTemp("", "opencode-cfg-*.json")
+	tf, err := os.CreateTemp("", "opencode-cfg-*.json")
 	if err != nil {
 		return "", "", err
 	}
-	defer f.Close()
-	if err := json.NewEncoder(f).Encode(cfg); err != nil {
-		os.Remove(f.Name())
+	defer tf.Close()
+	if err := json.NewEncoder(tf).Encode(cfg); err != nil {
+		os.Remove(tf.Name())
 		return "", "", err
 	}
-	return f.Name(), "proxy/" + id, nil
+	return tf.Name(), "proxy/" + id, nil
 }
 
 func (o *opencodeAgent) run(ctx context.Context, spec agentSpec, emit eventSink) (string, runtime.TokenUsage, error) {
