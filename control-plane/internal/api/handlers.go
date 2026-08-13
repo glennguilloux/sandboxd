@@ -23,6 +23,7 @@ import (
 	"github.com/tastyeffectco/sandboxd/control-plane/internal/events"
 	"github.com/tastyeffectco/sandboxd/control-plane/internal/gitimport"
 	"github.com/tastyeffectco/sandboxd/control-plane/internal/logging"
+	"github.com/tastyeffectco/sandboxd/control-plane/internal/loopback"
 	"github.com/tastyeffectco/sandboxd/control-plane/internal/manifest"
 	"github.com/tastyeffectco/sandboxd/control-plane/internal/metrics"
 	"github.com/tastyeffectco/sandboxd/control-plane/internal/preset"
@@ -719,6 +720,13 @@ func (s *Server) handleCreate(w http.ResponseWriter, r *http.Request) {
 	if s.OpencodeModel != "" {
 		envFlags = append(envFlags, "RUNTIMED_OPENCODE_MODEL="+s.OpencodeModel)
 	}
+	// Bind runtimed's control socket INSIDE the workspace bind mount
+	// (/home/sandbox/.runtimed/sock) rather than the container tmpfs. The
+	// control plane reaches runtimed over <workspace>/.runtimed/sock from the
+	// host; a tmpfs socket (the sandboxd-base Dockerfile default) is invisible
+	// to the host, so every /v1/sandboxes/{id}/tasks call 502s. Overriding the
+	// image's RUNTIMED_DIR here keeps the path authoritative in one place.
+	envFlags = append(envFlags, "RUNTIMED_DIR=/home/sandbox/.runtimed")
 	// Which OpenCode Zen endpoint opencode routes through the proxy (zen | zengo).
 	if s.OpencodeZenPath != "" {
 		envFlags = append(envFlags, "SANDBOXD_OPENCODE_ZEN_PATH="+s.OpencodeZenPath)
@@ -745,6 +753,7 @@ func (s *Server) handleCreate(w http.ResponseWriter, r *http.Request) {
 		Hostname:    "s-" + req.ID,
 		Network:     s.Network,
 		Userns:      s.Userns,
+		User:        fmt.Sprintf("%d:%d", loopback.SandboxUID, loopback.SandboxGID),
 		ReadOnly:    true,
 		CapDrop:     []string{"ALL"},
 		SecurityOpt: []string{"no-new-privileges"},

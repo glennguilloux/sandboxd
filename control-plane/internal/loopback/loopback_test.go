@@ -42,8 +42,8 @@ func TestNormalizeOwnershipChownsWholeTree(t *testing.T) {
 	got := map[string]bool{}
 	for i, p := range *paths {
 		got[p] = true
-		if (*uids)[i] != sandboxUID {
-			t.Errorf("%s chowned to uid %d; want %d", p, (*uids)[i], sandboxUID)
+		if (*uids)[i] != SandboxUID {
+			t.Errorf("%s chowned to uid %d; want %d", p, (*uids)[i], SandboxUID)
 		}
 	}
 	for _, want := range []string{dir, filepath.Join(dir, "app", "page.js"), filepath.Join(dir, ".cache", "c")} {
@@ -112,8 +112,8 @@ func TestProvisionFromTemplateNormalizesOwnership(t *testing.T) {
 	// ...and the workspace tree was normalized to the sandbox uid.
 	var sawWS, sawFile bool
 	for i, p := range *paths {
-		if (*uids)[i] != sandboxUID {
-			t.Errorf("%s chowned to %d; want %d", p, (*uids)[i], sandboxUID)
+		if (*uids)[i] != SandboxUID {
+			t.Errorf("%s chowned to %d; want %d", p, (*uids)[i], SandboxUID)
 		}
 		if p == ws {
 			sawWS = true

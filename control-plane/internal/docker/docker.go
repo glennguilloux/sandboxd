@@ -38,6 +38,7 @@ type RunSpec struct {
 	Hostname    string   // --hostname
 	Network     string   // --network (OSS: shared sandboxd_net so Traefik can route)
 	Userns      string   // --userns (OSS: "host" for deterministic workspace ownership)
+	User        string   // --user (run as this uid:gid inside the container)
 	ReadOnly    bool     // --read-only
 	CapDrop     []string // --cap-drop=ALL (passed once per entry)
 	SecurityOpt []string // --security-opt=no-new-privileges
@@ -68,6 +69,16 @@ func (c *Client) Run(ctx context.Context, spec RunSpec) (string, error) {
 	}
 	if spec.Userns != "" {
 		args = append(args, "--userns", spec.Userns)
+	}
+	// Run the sandbox runtime as the unprivileged image user (uid 1000,
+	// the `sandbox` account). The workspace is bind-mounted from the host
+	// and owned by the same host uid (userns=host). Without --user the
+	// image default (root) + --cap-drop ALL means runtimed's
+	// MkdirAll(/home/sandbox/workspace/app) loses CAP_DAC_OVERRIDE and dies
+	// with EACCES, taking the whole container (and the .runtimed socket)
+	// down — which 502s every /v1/sandboxes/{id}/tasks call.
+	if spec.User != "" {
+		args = append(args, "--user", spec.User)
 	}
 	if spec.ReadOnly {
 		args = append(args, "--read-only")

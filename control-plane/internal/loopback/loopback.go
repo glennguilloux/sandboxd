@@ -42,8 +42,15 @@ import (
 // is correct. (If userns-remap is ever reintroduced, ownership normalization
 // must move into a container like the seed's `chown -R sandbox:sandbox`.)
 const (
-	sandboxUID = 1000
-	sandboxGID = 1000
+	// SandboxUID/GID is the unprivileged user inside the base image
+	// (useradd -u 1000 -g 1000). The OSS build runs with --userns=host, so
+	// this host uid equals the container uid on the bind mount and a host-side
+	// chown to 1000 is correct. The runtime container MUST be launched as this
+	// uid (see internal/docker + handlers.go) — running as root + --cap-drop ALL
+	// strips CAP_DAC_OVERRIDE and runtimed's MkdirAll(workspace/app) dies with
+	// EACCES, 502ing every /tasks call.
+	SandboxUID = 1000
+	SandboxGID = 1000
 )
 
 // lchownFn is os.Lchown, overridable in tests (a real chown to another uid
@@ -188,7 +195,7 @@ func (m *Manager) normalizeOwnership(dir string) error {
 		if err != nil {
 			return err
 		}
-		if cerr := lchownFn(path, sandboxUID, sandboxGID); cerr != nil {
+		if cerr := lchownFn(path, SandboxUID, SandboxGID); cerr != nil {
 			return cerr
 		}
 		n++
@@ -198,7 +205,7 @@ func (m *Manager) normalizeOwnership(dir string) error {
 	}
 	if m.Log != nil {
 		m.Log.Info("normalized workspace ownership for snapshot/template restore",
-			"dir", dir, "uid", sandboxUID, "gid", sandboxGID, "entries", n)
+			"dir", dir, "uid", SandboxUID, "gid", SandboxGID, "entries", n)
 	}
 	return nil
 }
